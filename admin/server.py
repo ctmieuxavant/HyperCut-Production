@@ -29,6 +29,18 @@ PROJECT_EXT = {".prproj", ".prodset", ".aep"}
 MEDIA_EXT = {".mov", ".mp4", ".mxf", ".wav", ".mp3", ".aif", ".aiff", ".braw", ".r3d", ".ari", ".mkv", ".jpg", ".png", ".tif"}
 
 
+def entry_kind(relative_path, is_folder):
+    if is_folder:
+        return "folder"
+    path = Path(relative_path)
+    if path.suffix.lower() in PROJECT_EXT:
+        # Premiere also writes an emergency backup with the *same* filename as
+        # the project. Its parent folder, not a timestamp suffix, is decisive.
+        parents = {part.lower().replace(" ", "").replace("-", "").replace("_", "") for part in path.parts[:-1]}
+        return "autosave" if parents & {"autosave", "premiereproautosave", "adobepremiereproautosave", "recoveryprojects"} else "project"
+    return "media" if path.suffix.lower() in MEDIA_EXT else "file"
+
+
 def db():
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
@@ -134,6 +146,7 @@ def state():
             "catalogues": rows(c, "SELECT * FROM catalogues ORDER BY name"),
             "sources": rows(c, """SELECT s.*, (SELECT count(*) FROM entries e WHERE e.source_id=s.id) entry_count,
                 (SELECT count(*) FROM entries e WHERE e.source_id=s.id AND e.kind='project') project_count
+                ,(SELECT count(*) FROM entries e WHERE e.source_id=s.id AND e.kind='autosave') autosave_count
                 FROM sources s ORDER BY s.label"""),
             "users": rows(c, "SELECT id,name,username,role,enabled, password_hash IS NOT NULL AS has_password FROM users ORDER BY name"),
             "grants": rows(c, "SELECT * FROM grants ORDER BY user_id, source_id, relative_path"),
@@ -177,7 +190,7 @@ def scan_source(source_id):
                     except OSError:
                         continue
                     rel = f"{parent}/{name}" if parent else name
-                    category = kind if kind == "folder" else ("project" if path.suffix.lower() in PROJECT_EXT else "media" if path.suffix.lower() in MEDIA_EXT else "file")
+                    category = entry_kind(rel, kind == "folder")
                     c.execute("INSERT INTO staged VALUES (?,?,?,?,?,?)", (rel, parent, name, category, stat.st_size if kind == "file" else None, stat.st_mtime))
                     count += 1
                     if count % 500 == 0:
@@ -270,6 +283,10 @@ class Handler(BaseHTTPRequestHandler):
             catalogue_id = int(parse_qs(url.query).get("catalogue_id", [0])[0])
             with db() as c:
                 return self.respond(rows(c, "SELECT e.relative_path,e.name,e.source_id,s.label FROM entries e JOIN sources s ON s.id=e.source_id WHERE s.catalogue_id=? AND e.kind='project' ORDER BY e.name COLLATE NOCASE LIMIT 1000", (catalogue_id,)))
+        if url.path == "/api/autosaves":
+            catalogue_id = int(parse_qs(url.query).get("catalogue_id", [0])[0])
+            with db() as c:
+                return self.respond(rows(c, "SELECT e.relative_path,e.name,e.source_id,s.label FROM entries e JOIN sources s ON s.id=e.source_id WHERE s.catalogue_id=? AND e.kind='autosave' ORDER BY e.mtime DESC LIMIT 1000", (catalogue_id,)))
         asset = "production.html" if url.path == "/production" else "index.html" if url.path == "/" else url.path.removeprefix("/")
         target = HERE / "static" / asset
         if target.parent != HERE / "static" or not target.is_file():

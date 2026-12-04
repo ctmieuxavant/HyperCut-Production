@@ -22,6 +22,9 @@ class WorkflowTest(unittest.TestCase):
         self.root = Path(self.tmp.name) / "media"
         (self.root / "Emission" / "Rushes").mkdir(parents=True)
         (self.root / "Emission" / "derush.prproj").write_bytes(b"example")
+        (self.root / "Emission" / "Adobe Premiere Pro Auto-Save").mkdir()
+        (self.root / "Emission" / "Adobe Premiere Pro Auto-Save" / "derush.prproj").write_bytes(b"backup")
+        (self.root / "Emission" / "Adobe Premiere Pro Auto-Save" / "derush-2026-12-04_12-00-00.prproj").write_bytes(b"backup")
 
     def tearDown(self):
         server.DB_PATH = self.old_path
@@ -53,8 +56,10 @@ class WorkflowTest(unittest.TestCase):
         source_id = state["sources"][0]["id"]
         server.scan_source(source_id)
         self.assertEqual(server.state()["sources"][0]["project_count"], 1)
+        self.assertEqual(server.state()["sources"][0]["autosave_count"], 2)
         with sqlite3.connect(catalogue["database_path"]) as c:
             self.assertEqual(c.execute("SELECT count(*) FROM indexed_files WHERE kind='project'").fetchone()[0], 1)
+            self.assertEqual(c.execute("SELECT count(*) FROM indexed_files WHERE kind='autosave'").fetchone()[0], 2)
             self.assertEqual(c.execute("SELECT count(*) FROM indexed_files WHERE name='HyperCut'").fetchone()[0], 0)
         _, sign = self.request("/api/production/signup", {"name": "JB", "username": "jb", "password": "mon-mot-de-passe"})
         self.assertIn("Compte créé", sign["message"])
@@ -73,6 +78,10 @@ class WorkflowTest(unittest.TestCase):
         response, entries = self.request(f"/api/production/entries?source_id={source_id}&parent=Emission", cookie=cookie)
         self.assertEqual(response["status"], 200)
         self.assertTrue(any(e["name"] == "derush.prproj" for e in entries))
+        _, projects = self.request(f"/api/projects?catalogue_id={catalogue['id']}")
+        _, autosaves = self.request(f"/api/autosaves?catalogue_id={catalogue['id']}")
+        self.assertEqual(len(projects), 1)
+        self.assertEqual(len(autosaves), 2)
         response, _ = self.request(f"/api/production/entries?source_id={source_id}&parent=", cookie=cookie)
         self.assertEqual(response["status"], 403)
         # A fresh Admin install can discover the catalogue on the disk itself.
