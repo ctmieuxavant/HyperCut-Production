@@ -15,7 +15,7 @@ Dans Premiere, le monteur recherche une émission, un tournage, un rush ou une s
 | Media Indexer : relie identité du média, emplacement et disponibilité | Indexer fichiers et projets avec identifiant stable, chemin logique, emplacements observés, statut en ligne/hors ligne et date du dernier scan | Chemins relatifs, type, taille et date seulement ; pas encore d'identité robuste ni de statut |
 | Base de métadonnées séparée des médias | Index distinct des rushs ; aucun déplacement automatique des originaux | Déjà adopté |
 | Users, groups et droits au niveau des dossiers, hérités par leurs descendants | Groupes de travail, rôle global et permissions par base/dossier ; règle déterministe de priorité ; refus par défaut | Utilisateurs et droits directs par dossier, sans groupes |
-| Health Monitor, journaux et sauvegardes | Vue Santé dans Admin : service, disques, index, projets manquants, scans, erreurs, sauvegardes | À créer |
+| Health Monitor, journaux et sauvegardes | Vue Santé dans Admin : service, disques, index, projets manquants, scans, erreurs, sauvegardes | Vue initiale : disponibilité des bases et disques, dates et erreurs de scans ; journaux et sauvegardes à créer |
 
 ## Autorité des données
 
