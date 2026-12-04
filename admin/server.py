@@ -142,12 +142,18 @@ def rows(c, sql, args=()):
 
 def state():
     with db() as c:
-        return {
-            "catalogues": rows(c, "SELECT * FROM catalogues ORDER BY name"),
-            "sources": rows(c, """SELECT s.*, (SELECT count(*) FROM entries e WHERE e.source_id=s.id) entry_count,
+        catalogues = rows(c, "SELECT * FROM catalogues ORDER BY name")
+        sources = rows(c, """SELECT s.*, (SELECT count(*) FROM entries e WHERE e.source_id=s.id) entry_count,
                 (SELECT count(*) FROM entries e WHERE e.source_id=s.id AND e.kind='project') project_count
                 ,(SELECT count(*) FROM entries e WHERE e.source_id=s.id AND e.kind='autosave') autosave_count
-                FROM sources s ORDER BY s.label"""),
+                FROM sources s ORDER BY s.label""")
+        for catalogue in catalogues:
+            catalogue["database_online"] = Path(catalogue["database_path"]).is_file() if catalogue["database_path"] else None
+        for source in sources:
+            source["online"] = Path(source["root"]).is_dir()
+        return {
+            "catalogues": catalogues,
+            "sources": sources,
             "users": rows(c, "SELECT id,name,username,role,enabled, password_hash IS NOT NULL AS has_password FROM users ORDER BY name"),
             "grants": rows(c, "SELECT * FROM grants ORDER BY user_id, source_id, relative_path"),
             "scans": dict(SCANS),

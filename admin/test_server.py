@@ -91,6 +91,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(response["status"], 200)
         self.assertEqual(imported["catalogues"][0]["name"], "Mon émission")
 
+    def test_health_reports_disconnected_source(self):
+        _, state = self.request("/api/catalogues", {"name": "Mon émission", "root": str(self.root)})
+        self.assertTrue(state["catalogues"][0]["database_online"])
+        self.assertTrue(state["sources"][0]["online"])
+        self.root.rename(self.root.with_name("unplugged"))
+        current = server.state()
+        self.assertFalse(current["catalogues"][0]["database_online"])
+        self.assertFalse(current["sources"][0]["online"])
+
 
 if __name__ == "__main__":
     unittest.main()
