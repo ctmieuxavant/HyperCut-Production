@@ -49,4 +49,15 @@ $('logout').onclick=()=>run(async()=>{await api('/api/production/logout',{});tok
 $('destination').onclick=()=>run(async()=>{destination=await Project.getActiveProject();if(!destination)throw Error('Ouvrir d’abord un projet Premiere de montage.');$('target').textContent=`Destination : ${destination.name||destination.path}`;status('Projet de montage défini')});
 $('back').onclick=()=>run(()=>browse(location,folder.split('/').slice(0,-1).join('/')));
 $('root-bin').onclick=()=>run(async()=>{if(source)await showBin(await source.getRootItem(),[])});
-status('Lancer Admin HyperCut, puis se connecter.');
+run(async()=>{
+  try{
+    const response=await fetch(BASE+'/api/production/me');
+    if(response.status===401||response.ok)status('Admin HyperCut joignable. Connecte-toi.');
+    else status(`Admin HyperCut répond avec une erreur HTTP ${response.status}.`);
+  }catch(error){
+    const message=String(error.message||error);
+    status(message.includes('Manifest entry not found')
+      ? 'Premiere refuse l’accès au service local UXP. La connexion du panneau doit être corrigée.'
+      : `Connexion à Admin impossible : ${message}`);
+  }
+});
