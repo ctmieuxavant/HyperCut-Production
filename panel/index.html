@@ -1,0 +1,11 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>HyperCut Production</title><link rel="stylesheet" href="panel.css"></head><body>
+<header><strong>HYPERCUT <span>PRODUCTION</span></strong><button id="logout" hidden>Déconnexion</button></header>
+<p id="status" role="status">Connexion à Admin HyperCut…</p>
+<section id="auth"><h2>Se connecter</h2><form id="login"><label>Identifiant<input name="username" required></label><label>Mot de passe<input name="password" type="password" required></label><button>Connexion</button></form><small>Admin HyperCut doit être lancé sur cet ordinateur, port 8765.</small></section>
+<section id="workspace" hidden>
+  <div class="toolbar"><button id="destination">Définir le projet actif comme destination</button><small id="target">Destination non définie</small></div>
+  <h2>Mes emplacements</h2><div id="locations"></div>
+  <div class="toolbar"><button id="back" hidden>← Retour</button><strong id="path"></strong></div><div id="files"></div>
+  <section id="inside" hidden><h2 id="project-name"></h2><small>Contenu du projet Premiere source</small><div class="toolbar"><button id="root-bin">Chutier racine</button><strong id="bin-path"></strong></div><div id="items"></div></section>
+</section>
+<script src="main.js"></script></body></html>
