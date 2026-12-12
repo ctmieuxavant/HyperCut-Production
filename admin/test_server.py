@@ -30,11 +30,11 @@ class WorkflowTest(unittest.TestCase):
         server.DB_PATH = self.old_path
         self.tmp.cleanup()
 
-    def request(self, route, payload=None, cookie=""):
+    def request(self, route, payload=None, cookie="", authorization=""):
         handler = object.__new__(server.Handler)
         handler.path = route
         handler.server = SimpleNamespace(server_port=8765)
-        handler.headers = {"Content-Length": str(len(json.dumps(payload).encode())) if payload is not None else "0", "Cookie": cookie}
+        handler.headers = {"Content-Length": str(len(json.dumps(payload).encode())) if payload is not None else "0", "Cookie": cookie, "Authorization": authorization}
         handler.rfile = io.BytesIO(json.dumps(payload).encode() if payload is not None else b"")
         handler.wfile = io.BytesIO()
         headers = {}
@@ -82,6 +82,17 @@ class WorkflowTest(unittest.TestCase):
         _, autosaves = self.request(f"/api/autosaves?catalogue_id={catalogue['id']}")
         self.assertEqual(len(projects), 1)
         self.assertEqual(len(autosaves), 2)
+        response, project = self.request(f"/api/production/project-path?source_id={source_id}&path=Emission/derush.prproj", cookie=cookie)
+        self.assertEqual(response["status"], 200)
+        self.assertEqual(project["path"], str((self.root / "Emission" / "derush.prproj").resolve()))
+        response, _ = self.request(f"/api/production/project-path?source_id={source_id}&path=Emission/Adobe%20Premiere%20Pro%20Auto-Save/derush.prproj", cookie=cookie)
+        self.assertEqual(response["status"], 404)
+        response, _ = self.request(f"/api/production/project-path?source_id={source_id}&path=../outside.prproj", cookie=cookie)
+        self.assertEqual(response["status"], 400)
+        allowed = self.request(f"/api/production/media-access?path={self.root}/Emission/derush.prproj", cookie=cookie)[1]
+        self.assertTrue(allowed["allowed"])
+        denied = self.request(f"/api/production/media-access?path={self.root}/HyperCut/catalogue.sqlite3", cookie=cookie)[1]
+        self.assertFalse(denied["allowed"])
         response, _ = self.request(f"/api/production/entries?source_id={source_id}&parent=", cookie=cookie)
         self.assertEqual(response["status"], 403)
         # A fresh Admin install can discover the catalogue on the disk itself.
@@ -99,6 +110,22 @@ class WorkflowTest(unittest.TestCase):
         current = server.state()
         self.assertFalse(current["catalogues"][0]["database_online"])
         self.assertFalse(current["sources"][0]["online"])
+
+    def test_project_symlink_cannot_escape_grant(self):
+        _, state = self.request("/api/catalogues", {"name": "Mon émission", "root": str(self.root)})
+        source_id = state["sources"][0]["id"]
+        server.scan_source(source_id)
+        outside = Path(self.tmp.name) / "outside.prproj"
+        outside.write_text("outside")
+        (self.root / "Emission" / "derush.prproj").unlink()
+        (self.root / "Emission" / "derush.prproj").symlink_to(outside)
+        self.request("/api/production/signup", {"name": "JB", "username": "jb", "password": "mon-mot-de-passe"})
+        user = server.state()["users"][0]
+        self.request("/api/users", {"id": user["id"], "name": "JB", "username": "jb", "role": "editor", "enabled": True})
+        cookie = self.request("/api/production/login", {"username": "jb", "password": "mon-mot-de-passe"})[0]["Set-Cookie"].split(";", 1)[0]
+        self.request("/api/grants", {"user_id": user["id"], "source_id": source_id, "relative_path": "Emission", "access": "read"})
+        response, _ = self.request(f"/api/production/project-path?source_id={source_id}&path=Emission/derush.prproj", cookie=cookie)
+        self.assertEqual(response["status"], 404)
 
 
 if __name__ == "__main__":

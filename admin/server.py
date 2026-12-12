@@ -232,10 +232,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def current_user(self):
+        authorization = self.headers.get("Authorization", "")
+        bearer = authorization[7:] if authorization.startswith("Bearer ") else ""
         cookies = SimpleCookie()
         try:
             cookies.load(self.headers.get("Cookie", ""))
-            token = cookies.get("hypercut_session").value if cookies.get("hypercut_session") else ""
+            token = bearer or (cookies.get("hypercut_session").value if cookies.get("hypercut_session") else "")
         except Exception:
             return None
         session = SESSIONS.get(token)
@@ -277,6 +279,45 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond(rows(c, "SELECT relative_path,name,kind FROM entries WHERE source_id=? AND parent_path=? ORDER BY CASE WHEN kind='folder' THEN 0 ELSE 1 END,name COLLATE NOCASE LIMIT 500", (source_id, parent)))
             except ValueError as exc:
                 return self.respond({"error": str(exc)}, 400)
+        if url.path == "/api/production/project-path":
+            user = self.current_user()
+            if not user:
+                return self.respond({"error": "Connexion requise"}, 401)
+            try:
+                q = parse_qs(url.query)
+                source_id = int(q.get("source_id", [0])[0])
+                path = relative_path(q.get("path", [""])[0])
+                if not path or not self.authorized_source(user["id"], source_id, path):
+                    return self.respond({"error": "Accès refusé"}, 403)
+                with db() as c:
+                    entry = c.execute("SELECT 1 FROM entries WHERE source_id=? AND relative_path=? AND kind='project'", (source_id, path)).fetchone()
+                    source = c.execute("SELECT root FROM sources WHERE id=?", (source_id,)).fetchone()
+                if not entry or not source or Path(path).suffix.lower() != ".prproj":
+                    return self.respond({"error": "Projet Premiere absent de l’index"}, 404)
+                root = Path(source["root"]).resolve(strict=True)
+                target = (root / path).resolve(strict=True)
+                if not target.is_relative_to(root) or not target.is_file():
+                    return self.respond({"error": "Projet indisponible"}, 404)
+                return self.respond({"path": str(target), "name": target.name})
+            except (ValueError, OSError) as exc:
+                return self.respond({"error": str(exc)}, 400)
+        if url.path == "/api/production/media-access":
+            user = self.current_user()
+            if not user:
+                return self.respond({"error": "Connexion requise"}, 401)
+            try:
+                media = Path(parse_qs(url.query).get("path", [""])[0]).resolve(strict=True)
+                if not media.is_file():
+                    return self.respond({"allowed": False})
+                with db() as c:
+                    grants = rows(c, "SELECT s.root,g.relative_path FROM grants g JOIN sources s ON s.id=g.source_id WHERE g.user_id=?", (user["id"],))
+                for grant in grants:
+                    permitted = (Path(grant["root"]) / grant["relative_path"]).resolve()
+                    if media.is_relative_to(permitted):
+                        return self.respond({"allowed": True})
+                return self.respond({"allowed": False})
+            except (ValueError, OSError):
+                return self.respond({"allowed": False})
         if url.path == "/api/state":
             return self.respond(state())
         if url.path == "/api/entries":
@@ -325,10 +366,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond({"error": "Identifiant ou mot de passe invalide"}, 401)
                 token = secrets.token_urlsafe(32)
                 SESSIONS[token] = (user["id"], time.time() + 8 * 3600)
-                return self.respond({"ok": True}, cookie=f"hypercut_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800")
+                result = {"ok": True}
+                if self.headers.get("X-HyperCut-Client") == "uxp" and not origin:
+                    result["token"] = token
+                return self.respond(result, cookie=f"hypercut_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800")
             if route == "/api/production/logout":
                 cookies = SimpleCookie()
                 cookies.load(self.headers.get("Cookie", ""))
+                token = self.headers.get("Authorization", "")
+                if token.startswith("Bearer "):
+                    SESSIONS.pop(token[7:], None)
                 if cookies.get("hypercut_session"):
                     SESSIONS.pop(cookies["hypercut_session"].value, None)
                 return self.respond({"ok": True}, cookie="hypercut_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
