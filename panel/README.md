@@ -13,8 +13,8 @@ Le panneau ne copie pas le fichier vidéo sur le disque : `importFiles` crée un
 
 **À valider dans Premiere sur macOS et Windows :** ouverture d'un projet source distinct, import de séquence avec médias liés, réimport du rush et fonctionnement de `fetch` vers `http://127.0.0.1:8765` depuis UXP. Adobe indique des restrictions sur HTTP sous macOS ; si le panneau ne peut pas joindre Admin, le transport local devra être adapté avant de distribuer une extension. Le service Admin et son contrôle d'accès ne remplacent pas les permissions du système de fichiers.
 
-## Diagnostic macOS (Premiere 26, 12 décembre 2026)
+## Connexion locale vérifiée (Premiere 26, 12 décembre 2026)
 
-Admin répond sur `127.0.0.1:8765`, et le compte activé existe. Dans le panneau, UXP renvoie `Permission denied to the url ... Manifest entry not found` **avant toute vérification du mot de passe**. Essais de déclarations réseau avec `127.0.0.1`, `localhost`, port explicite, sans port et slash final : même résultat. Un serveur HTTPS de test n'a pas supprimé l'erreur de manifeste ; installer une autorité de certificats locale ne résoudrait pas cette erreur. Les changements de manifeste ont été testés avec un déchargement puis rechargement complet du plugin dans UXP Developer Tools.
+Le panneau appelle `http://localhost:8765`, avec `requiredPermissions.network.domains` limité à `["http://localhost"]` dans le manifeste. Après changement des permissions, utiliser **Unload**, puis **Load** dans UXP Developer Tools : un simple **Reload** ne suffit pas pour ce test.
 
-La connexion UXP ↔ Admin reste bloquée sur ce Mac. Ne pas élargir la permission réseau à tous les domaines ni modifier les protections macOS pour masquer le problème. La suite doit établir un transport local pris en charge par UXP et le tester sans compte réel avant de reprendre l'import Premiere.
+Le test sans identifiants vers `/api/production/me` réussit et le panneau affiche « Admin HyperCut joignable ». La permission globale a servi au diagnostic puis a été retirée. Le précédent diagnostic de blocage général du HTTP sur macOS était trop large : cette connexion locale fonctionne sur le Mac testé. L'authentification avec un compte réel et les imports Premiere restent à valider.

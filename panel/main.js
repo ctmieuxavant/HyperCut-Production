@@ -1,7 +1,7 @@
 const {entrypoints}=require('uxp');
 const {Project,FolderItem,ClipProjectItem,SourceMonitor}=require('premierepro');
 entrypoints.setup({panels:{hypercutProduction:{show(){}}}});
-const BASE='http://127.0.0.1:8765';
+const BASE='http://localhost:8765';
 const $=id=>document.getElementById(id);
 let token='',locations=[],location=null,folder='',source=null,sourcePath='',destination=null,binStack=[];
 function status(message){$('status').textContent=message}
